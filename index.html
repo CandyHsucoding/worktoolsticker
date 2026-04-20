@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>8格標籤滿版修正版 (2x4)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        :root {
+            --offset-x: 0mm;
+            --offset-y: 0mm;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: "Microsoft JhengHei", sans-serif;
+            min-height: 100vh;
+        }
+
+        /* 控制面板 */
+        .controls {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: #ffffff;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            z-index: 100;
+            width: 300px;
+            border: 1px solid #cbd5e1;
+        }
+
+        .control-group { margin-bottom: 15px; }
+        .control-group label { display: block; font-size: 13px; margin-bottom: 5px; font-weight: bold; }
+        .control-group input[type="number"] { width: 60px; padding: 4px; }
+        
+        .upload-btn {
+            background: #f1f5f9;
+            border: 2px dashed #94a3b8;
+            padding: 15px;
+            text-align: center;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-bottom: 15px;
+            display: block;
+        }
+
+        .download-btn {
+            background-color: #059669;
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            width: 100%;
+            font-size: 16px;
+        }
+
+        .download-btn:disabled { background-color: #94a3b8; }
+
+        /* A4 預覽區域 */
+        .preview-container {
+            margin: 40px 0;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+            background: white;
+            line-height: 0;
+        }
+
+        /* 實際 PDF 內容區域 */
+        #pdf-content {
+            width: 210mm;
+            height: 297mm;
+            background-color: white;
+            display: grid;
+            grid-template-columns: 105mm 105mm;
+            grid-template-rows: repeat(4, 74.25mm);
+            box-sizing: border-box;
+            padding: 0;
+            margin: 0;
+            overflow: hidden;
+            /* 套用偏移微調 */
+            transform: translate(var(--offset-x), var(--offset-y));
+        }
+
+        .label-box {
+            width: 105mm;
+            height: 74.25mm;
+            box-sizing: border-box;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border: 0.1mm solid rgba(0,0,0,0.05); /* 極淡的參考線 */
+        }
+
+        .label-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: fill;
+            display: none;
+        }
+
+        .no-border .label-box {
+            border: none;
+        }
+
+        .hint {
+            font-size: 11px;
+            color: #64748b;
+            margin-top: 10px;
+            background: #fff9db;
+            padding: 8px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="controls">
+        <h3 style="margin-top:0">🎯 精準對位工具</h3>
+        
+        <label class="upload-btn">
+            <input type="file" id="imageInput" accept="image/*" style="display: none;">
+            點擊此處上傳貼紙圖片
+        </label>
+
+        <div class="control-group">
+            <label>顯示邊界線（方便對位）</label>
+            <input type="checkbox" id="showBorder" onchange="toggleBorder()" checked>
+        </div>
+
+        <div class="control-group" style="border-top: 1px solid #eee; pt: 10px;">
+            <label>📏 進紙偏移微調 (公釐 mm)</label>
+            <div style="display:flex; gap: 10px; align-items:center;">
+                水平: <input type="number" id="offX" value="0" step="0.5" oninput="applyOffset()">
+                垂直: <input type="number" id="offY" value="0" step="0.5" oninput="applyOffset()">
+            </div>
+            <p style="font-size:11px; color:#ef4444; margin-top:5px;">* 如果印出來偏右，水平設為負數。</p>
+        </div>
+
+        <button id="downloadBtn" class="download-btn" onclick="generatePDF()" disabled>下載修正版 PDF</button>
+        
+        <div class="hint">
+            <b>列印核心設定：</b><br>
+            1. 比例：必須選 <b>「實際大小」</b><br>
+            2. 邊距：必須選 <b>「無」</b><br>
+            3. 紙張：確認為 <b>A4</b>
+        </div>
+    </div>
+
+    <div class="preview-container">
+        <div id="pdf-content">
+            <div class="label-box"><img src="" class="sticker-img"></div>
+            <div class="label-box"><img src="" class="sticker-img"></div>
+            <div class="label-box"><img src="" class="sticker-img"></div>
+            <div class="label-box"><img src="" class="sticker-img"></div>
+            <div class="label-box"><img src="" class="sticker-img"></div>
+            <div class="label-box"><img src="" class="sticker-img"></div>
+            <div class="label-box"><img src="" class="sticker-img"></div>
+            <div class="label-box"><img src="" class="sticker-img"></div>
+        </div>
+    </div>
+
+    <script>
+        const imageInput = document.getElementById('imageInput');
+        const stickerImgs = document.querySelectorAll('.sticker-img');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const pdfContent = document.getElementById('pdf-content');
+
+        imageInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    stickerImgs.forEach(img => {
+                        img.src = event.target.result;
+                        img.style.display = 'block';
+                    });
+                    downloadBtn.disabled = false;
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        function toggleBorder() {
+            if (document.getElementById('showBorder').checked) {
+                pdfContent.classList.remove('no-border');
+            } else {
+                pdfContent.classList.add('no-border');
+            }
+        }
+
+        function applyOffset() {
+            const x = document.getElementById('offX').value;
+            const y = document.getElementById('offY').value;
+            document.documentElement.style.setProperty('--offset-x', x + 'mm');
+            document.documentElement.style.setProperty('--offset-y', y + 'mm');
+        }
+
+        async function generatePDF() {
+            const element = document.getElementById('pdf-content');
+            const opt = {
+                margin:       0,
+                filename:     '8_labels_corrected.pdf',
+                image:        { type: 'jpeg', quality: 1.0 },
+                html2canvas:  { 
+                    scale: 3, 
+                    useCORS: true,
+                    logging: false,
+                    width: 793.7, // A4 在 96dpi 下的精確像素寬
+                    height: 1122.5 // A4 在 96dpi 下的精確像素高
+                },
+                jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+
+            downloadBtn.innerText = "生成中...";
+            try {
+                await html2pdf().set(opt).from(element).save();
+            } finally {
+                downloadBtn.innerText = "下載修正版 PDF";
+            }
+        }
+    </script>
+</body>
+</html>
